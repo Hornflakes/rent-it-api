@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { HydratedDocument } from 'mongoose';
@@ -12,6 +13,8 @@ const DUMMY_HASH = bcrypt.hashSync('dummy-password', 16);
 const REFRESH_COOKIE = 'refreshToken';
 const REFRESH_COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: 'none' } as const;
 const REFRESH_MAX_AGE = 1000 * 60 * 60 * 24;
+const ROTATION_GRACE_MS = 1000 * 10;
+const ROTATED_HISTORY = 20;
 
 const hasCredentials = (body: unknown): body is Credentials =>
   typeof body === 'object' &&
@@ -26,19 +29,18 @@ const signTokens = (user: HydratedDocument<IUser>) => {
 
   return {
     accessToken: jwt.sign(accessPayload, process.env.ACCESS_TOKEN_SECRET!, { expiresIn: '10s' }),
-    refreshToken: jwt.sign(refreshPayload, process.env.REFRESH_TOKEN_SECRET!, { expiresIn: '1d' }),
+    refreshToken: jwt.sign(refreshPayload, process.env.REFRESH_TOKEN_SECRET!, { expiresIn: '1d', jwtid: randomUUID() }),
   };
 };
 
-const liveTokens = (tokens: string[] = []): string[] =>
-  tokens.filter((token) => {
-    try {
-      jwt.verify(token, process.env.REFRESH_TOKEN_SECRET!);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+const isLive = (token: string): boolean => {
+  try {
+    jwt.verify(token, process.env.REFRESH_TOKEN_SECRET!);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const sendTokens = (response: Response, status: number, tokens: ReturnType<typeof signTokens>) =>
   response
@@ -78,8 +80,9 @@ const login = async (request: Request, response: Response) => {
   }
 
   const tokens = signTokens(user);
-  user.refreshToken = [...liveTokens(user.refreshToken), tokens.refreshToken];
-  await user.save();
+  const expired = (user.refreshToken ?? []).filter((token) => !isLive(token));
+  await User.updateOne({ _id: user._id }, { $pull: { refreshToken: { $in: expired } } });
+  await User.updateOne({ _id: user._id }, { $push: { refreshToken: tokens.refreshToken } });
 
   return sendTokens(response, 200, tokens);
 };
@@ -98,30 +101,63 @@ const handleRefreshToken = async (request: Request, response: Response) => {
   if (typeof refreshToken !== 'string') {
     return response.status(401).json({ message: 'No refresh token' });
   }
-  response.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
 
   let decoded: RefreshTokenPayload;
   try {
     decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET!) as RefreshTokenPayload;
   } catch {
     await User.updateOne({ refreshToken }, { $pull: { refreshToken } });
-    return response.status(401).json({ message: 'Invalid refresh token' });
+    return response
+      .clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS)
+      .status(401)
+      .json({ message: 'Invalid refresh token' });
   }
 
-  const user = await User.findOne({ refreshToken });
-  if (!user) {
-    await User.updateOne({ username: decoded.username }, { refreshToken: [] });
-    return response.status(401).json({ message: 'Reused refresh token' });
-  }
-  if (user.username !== decoded.username) {
-    return response.status(401).json({ message: 'Invalid refresh token' });
+  const user = await User.findById(decoded.id);
+  if (!user || user.username !== decoded.username) {
+    return response
+      .clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS)
+      .status(401)
+      .json({ message: 'Invalid refresh token' });
   }
 
   const tokens = signTokens(user);
-  user.refreshToken = [...liveTokens(user.refreshToken).filter((rt) => rt !== refreshToken), tokens.refreshToken];
-  await user.save();
+  const { matchedCount } = await User.updateOne(
+    { _id: user._id, refreshToken },
+    {
+      $set: { 'refreshToken.$': tokens.refreshToken },
+      $push: {
+        rotatedTokens: {
+          $each: [{ token: refreshToken, replacedBy: tokens.refreshToken, rotatedAt: new Date() }],
+          $slice: -ROTATED_HISTORY,
+        },
+      },
+    }
+  );
+  if (matchedCount === 1) {
+    return sendTokens(response, 200, tokens);
+  }
 
-  return sendTokens(response, 200, tokens);
+  const recent = await User.findOne({
+    _id: user._id,
+    rotatedTokens: {
+      $elemMatch: { token: refreshToken, rotatedAt: { $gt: new Date(Date.now() - ROTATION_GRACE_MS) } },
+    },
+  });
+  const rotation = recent?.rotatedTokens?.find((rt) => rt.token === refreshToken);
+  if (recent && rotation) {
+    if (recent.refreshToken?.includes(rotation.replacedBy)) {
+      const { accessToken } = signTokens(recent);
+      return sendTokens(response, 200, { accessToken, refreshToken: rotation.replacedBy });
+    }
+    return response.status(401).json({ message: 'Refresh token already rotated' });
+  }
+
+  await User.updateOne({ _id: user._id }, { refreshToken: [], rotatedTokens: [] });
+  return response
+    .clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS)
+    .status(401)
+    .json({ message: 'Reused refresh token' });
 };
 
 export default { addUser, login, logout, handleRefreshToken };
