@@ -14,6 +14,7 @@ router.post('/users/logout', asyncHandler(UserController.logout));
 router.post('/users/refresh-token', asyncHandler(UserController.handleRefreshToken));
 
 router.get('/orders', verifyAccessToken, asyncHandler(OrderController.getOrders));
+router.get('/orders/:id/available-cars', verifyAccessToken, asyncHandler(OrderController.getAvailableCars));
 router.post('/orders', verifyAccessToken, asyncHandler(OrderController.addOrder));
 router.patch('/orders', verifyAccessToken, asyncHandler(OrderController.updateOrder));
 router.delete('/orders', verifyAccessToken, asyncHandler(OrderController.deleteOrder));
