@@ -8,6 +8,7 @@ import verifyAccessToken from '../middleware/verifyAccessToken';
 
 const router = express.Router();
 
+router.get('/users/exists', asyncHandler(UserController.usernameExists));
 router.post('/users/register', asyncHandler(UserController.addUser));
 router.post('/users/login', asyncHandler(UserController.login));
 router.post('/users/logout', asyncHandler(UserController.logout));

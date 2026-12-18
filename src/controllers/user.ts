@@ -48,6 +48,16 @@ const sendTokens = (response: Response, status: number, tokens: ReturnType<typeo
     .status(status)
     .json({ accessToken: tokens.accessToken });
 
+const usernameExists = async (request: Request, response: Response) => {
+  const { username } = request.query;
+  if (typeof username !== 'string') {
+    return response.status(400).json({ message: 'username is required' });
+  }
+
+  const exists = (await User.exists({ username })) !== null;
+  return response.status(200).json({ exists });
+};
+
 const addUser = async (request: Request, response: Response) => {
   if (!hasCredentials(request.body)) {
     return response.status(400).json({ message: 'username and password are required' });
@@ -160,4 +170,4 @@ const handleRefreshToken = async (request: Request, response: Response) => {
     .json({ message: 'Reused refresh token' });
 };
 
-export default { addUser, login, logout, handleRefreshToken };
+export default { addUser, usernameExists, login, logout, handleRefreshToken };
