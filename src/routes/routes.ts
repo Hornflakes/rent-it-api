@@ -3,14 +3,15 @@ import CarController from '../controllers/car';
 import OrderController from '../controllers/order';
 import UserController from '../controllers/user';
 import asyncHandler from '../middleware/asyncHandler';
+import { loginLimiter, registerLimiter, usernameExistsLimiter } from '../middleware/rateLimit';
 import requireRole from '../middleware/requireRole';
 import verifyAccessToken from '../middleware/verifyAccessToken';
 
 const router = express.Router();
 
-router.get('/users/exists', asyncHandler(UserController.usernameExists));
-router.post('/users/register', asyncHandler(UserController.addUser));
-router.post('/users/login', asyncHandler(UserController.login));
+router.get('/users/exists', usernameExistsLimiter, asyncHandler(UserController.usernameExists));
+router.post('/users/register', registerLimiter, asyncHandler(UserController.addUser));
+router.post('/users/login', loginLimiter, asyncHandler(UserController.login));
 router.post('/users/logout', asyncHandler(UserController.logout));
 router.post('/users/refresh-token', asyncHandler(UserController.handleRefreshToken));
 

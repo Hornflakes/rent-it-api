@@ -10,7 +10,8 @@ import User, { IUser } from '../models/user';
 type RefreshTokenPayload = { id: string; username: string };
 type Credentials = { username: string; password: string };
 
-const DUMMY_HASH = bcrypt.hashSync('dummy-password', 16);
+const BCRYPT_COST = 12;
+const DUMMY_HASH = bcrypt.hashSync('dummy-password', BCRYPT_COST);
 const REFRESH_COOKIE = 'refreshToken';
 const REFRESH_COOKIE_OPTIONS = { httpOnly: true, secure: true, sameSite: 'none' } as const;
 const REFRESH_MAX_AGE = 1000 * 60 * 60 * 24;
@@ -70,7 +71,7 @@ const addUser = async (request: Request, response: Response) => {
     return response.status(409).json({ message: 'User already exists' });
   }
 
-  const user = await User.create({ username, password: await bcrypt.hash(password, 16), role: 'client' });
+  const user = await User.create({ username, password: await bcrypt.hash(password, BCRYPT_COST), role: 'client' });
   const tokens = signTokens(user);
   user.refreshToken = [tokens.refreshToken];
   await user.save();
