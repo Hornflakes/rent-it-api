@@ -1,7 +1,6 @@
 import mongoose from 'mongoose';
+import config from './config';
 import Car, { ICar } from './models/car';
-
-require('dotenv').config();
 
 // names must match carImage() in rent-it-ui, otherwise the car has no picture
 const cars: ICar[] = [
@@ -11,7 +10,7 @@ const cars: ICar[] = [
 ];
 
 const seed = async () => {
-  await mongoose.connect(process.env.MONGO_URI!);
+  await mongoose.connect(config.mongoUri);
 
   for (const car of cars) {
     await Car.updateOne({ name: car.name }, car, { upsert: true });

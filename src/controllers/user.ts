@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto';
 import { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { HydratedDocument } from 'mongoose';
+import config from '../config';
 import { AccessTokenPayload } from '../middleware/verifyAccessToken';
 import User, { IUser } from '../models/user';
 
@@ -28,14 +29,14 @@ const signTokens = (user: HydratedDocument<IUser>) => {
   const refreshPayload: RefreshTokenPayload = { id, username: user.username };
 
   return {
-    accessToken: jwt.sign(accessPayload, process.env.ACCESS_TOKEN_SECRET!, { expiresIn: '10s' }),
-    refreshToken: jwt.sign(refreshPayload, process.env.REFRESH_TOKEN_SECRET!, { expiresIn: '1d', jwtid: randomUUID() }),
+    accessToken: jwt.sign(accessPayload, config.accessTokenSecret, { expiresIn: '10s' }),
+    refreshToken: jwt.sign(refreshPayload, config.refreshTokenSecret, { expiresIn: '1d', jwtid: randomUUID() }),
   };
 };
 
 const isLive = (token: string): boolean => {
   try {
-    jwt.verify(token, process.env.REFRESH_TOKEN_SECRET!);
+    jwt.verify(token, config.refreshTokenSecret);
     return true;
   } catch {
     return false;
@@ -114,7 +115,7 @@ const handleRefreshToken = async (request: Request, response: Response) => {
 
   let decoded: RefreshTokenPayload;
   try {
-    decoded = jwt.verify(refreshToken, process.env.REFRESH_TOKEN_SECRET!) as RefreshTokenPayload;
+    decoded = jwt.verify(refreshToken, config.refreshTokenSecret) as RefreshTokenPayload;
   } catch {
     await User.updateOne({ refreshToken }, { $pull: { refreshToken } });
     return response

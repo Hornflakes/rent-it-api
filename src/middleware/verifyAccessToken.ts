@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
+import config from '../config';
 import { Role } from '../models/user';
 
 export type AccessTokenPayload = { id: string; username: string; role: Role };
@@ -27,7 +28,7 @@ const verifyAccessToken = (request: Request, response: Response, next: NextFunct
   }
 
   try {
-    request.user = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET!) as AccessTokenPayload;
+    request.user = jwt.verify(token, config.accessTokenSecret) as AccessTokenPayload;
   } catch {
     return response.status(401).json({ message: 'Invalid token' });
   }

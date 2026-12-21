@@ -2,16 +2,16 @@ import express, { Express } from 'express';
 import http from 'http';
 import mongoose from 'mongoose';
 import morgan from 'morgan';
+import config from './config';
 import errorHandler from './middleware/errorHandler';
 import routes from './routes/routes';
 
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-require('dotenv').config();
 
 const app: Express = express();
 mongoose.connect(
-  process.env.MONGO_URI!,
+  config.mongoUri,
   {
     autoIndex: true,
   },
@@ -30,7 +30,7 @@ app.use(express.json());
 app.use(cookieParser());
 app.use(
   cors({
-    origin: ['http://localhost:4200', 'http://localhost:4201'],
+    origin: config.corsOrigins,
     credentials: true,
     methods: ['POST', 'PUT', 'GET', 'OPTIONS', 'PATCH', 'DELETE'],
     optionsSuccessStatus: 204,
@@ -47,5 +47,4 @@ app.use((req, res) => {
 app.use(errorHandler);
 
 const httpServer = http.createServer(app);
-const PORT: any = process.env.PORT ?? 6060;
-httpServer.listen(PORT, () => console.log(`The server is running on port ${PORT}`));
+httpServer.listen(config.port, () => console.log(`The server is running on port ${config.port}`));
