@@ -6,6 +6,8 @@ export interface ICar {
   engine: string;
   transmission: string;
   rate: number;
+  lockId?: string;
+  lockedUntil?: Date;
 }
 
 const CarSchema = new mongoose.Schema({
@@ -28,6 +30,14 @@ const CarSchema = new mongoose.Schema({
   rate: {
     type: Number,
     required: true,
+  },
+  lockId: {
+    type: String,
+    select: false,
+  },
+  lockedUntil: {
+    type: Date,
+    select: false,
   },
 });
 
